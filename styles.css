@@ -544,12 +544,16 @@ a { color: inherit; }
 
 /* ==================== MAIN PANEL ==================== */
 .main-panel {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   position: relative;
+  background: var(--bg-app);
 }
 
 .topbar {
@@ -633,9 +637,12 @@ a { color: inherit; }
 
 /* Welcome Stage */
 .messages-scroll {
-  flex: 1;
   min-height: 0;
+  min-width: 0;
+  height: 100%;
   overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
   padding: 24px 20px 18px;
   position: relative;
 }
@@ -951,8 +958,14 @@ details.think-block .think-content {
 
 /* Composer */
 .composer-wrap {
-  flex: none;
+  position: relative;
+  z-index: 20;
+  min-width: 0;
   padding: 8px 18px 12px;
+  background: var(--bg-app);
+  border-top: 1px solid transparent;
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
 }
 .composer-inner { width: min(760px, 100%); margin: 0 auto; }
 
@@ -1296,4 +1309,45 @@ details.think-block .think-content {
   .messages-scroll { padding: 18px 14px; }
   .composer-wrap { padding: 8px 12px 10px; }
   .msg-actions { opacity: 1; }
+}
+
+
+/* Paid vs Free / Quest badges (strict monochrome) */
+.tier-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex: none;
+}
+.tier-badge.free {
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--ink-secondary);
+}
+.tier-badge.paid {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+.sort-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+.sort-select {
+  border: 1px solid var(--border);
+  background: var(--bg-app);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 10px;
+  outline: 0;
 }

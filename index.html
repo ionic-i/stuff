@@ -77,9 +77,19 @@
             </div>
             <div class="filter-pills" id="modelFilterPills">
               <button type="button" class="filter-pill active" data-filter="all">All</button>
+              <button type="button" class="filter-pill" data-filter="free">Free / Quest</button>
+              <button type="button" class="filter-pill" data-filter="paid">Paid</button>
               <button type="button" class="filter-pill" data-filter="vision">Vision/PDF</button>
               <button type="button" class="filter-pill" data-filter="reasoning">Reasoning</button>
               <button type="button" class="filter-pill" data-filter="video">Video</button>
+            </div>
+            <div class="sort-bar">
+              <span>Sort models:</span>
+              <select id="modelSortSelect" class="sort-select" aria-label="Sort models">
+                <option value="cheapest" selected>Cheapest first</option>
+                <option value="publisher">Publisher</option>
+                <option value="context">Largest context</option>
+              </select>
             </div>
           </div>
           <div id="modelList" class="model-list"></div>
@@ -89,7 +99,7 @@
       <!-- Connect Pollinations shortcut -->
       <button id="connectBtn" class="connect-item" type="button">
         <i data-lucide="key-round" style="width:15px;height:15px;"></i>
-        <span id="connectLabel">Sign in with Pollinations</span>
+        <span id="connectLabel">Connect account</span>
         <span id="connectDot" class="status-dot"></span>
       </button>
 
@@ -147,7 +157,7 @@
             <span id="headerModelLogo" class="model-logo sm">AI</span>
             <span class="active-model-meta">
               <b id="headerModelName">openai/gpt-5.4-nano</b>
-              <small id="headerModelPublisher">OpenAI</small>
+              <small id="headerModelPublisher" style="display:flex;align-items:center;gap:5px;">OpenAI</small>
             </span>
           </div>
 
@@ -181,9 +191,9 @@
       <div class="composer-wrap">
         <div class="composer-inner">
           <div id="noKeyBanner" class="nokey-banner">
-            <span>Sign in with your Pollinations account to chat and upload media (scoped key via OAuth PKCE).</span>
+            <span>Connect your Pollinations account ($5 default budget, 7-day expiry) to chat and upload media.</span>
             <div style="display:flex;gap:6px;flex:none;">
-              <button id="bannerLoginBtn" class="btn-primary" type="button" style="height:28px;padding:0 11px;font-size:11px;">Sign in</button>
+              <button id="bannerLoginBtn" class="btn-primary" type="button" style="height:28px;padding:0 11px;font-size:11px;">Connect account</button>
               <button id="bannerSettingsBtn" class="btn-secondary" type="button" style="height:28px;padding:0 9px;font-size:11px;">Settings</button>
               <button id="dismissBannerBtn" class="icon-btn" type="button" style="width:28px;height:28px;"><i data-lucide="x" style="width:14px;height:14px;"></i></button>
             </div>
@@ -366,7 +376,7 @@
           <!-- Account -->
           <div id="settingsTabAccount" style="display:flex;flex-direction:column;gap:12px;">
             <div class="card">
-              <div class="card-title">Pollinations Login (OAuth 2.1 + PKCE)</div>
+              <div class="card-title">Connect Account (Pollinations Pay · OAuth PKCE)</div>
               <div id="oauthStatusCard" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
                 <div style="display:flex;align-items:center;gap:10px;min-width:0;">
                   <span id="oauthAvatar" class="avatar" style="width:36px;height:36px;">P</span>
@@ -376,8 +386,8 @@
                   </div>
                 </div>
                 <div style="display:flex;gap:7px;">
-                  <button id="polliLoginBtn" class="btn-primary" type="button">Sign in with Pollinations</button>
-                  <button id="clearKeyBtn" class="btn-secondary hidden" type="button">Sign out</button>
+                  <button id="polliLoginBtn" class="btn-primary" type="button">Connect account</button>
+                  <button id="clearKeyBtn" class="btn-secondary hidden" type="button">Disconnect</button>
                 </div>
               </div>
               <div class="two-col" style="margin-top:4px;">

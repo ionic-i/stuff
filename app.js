@@ -179,6 +179,7 @@
     busy: false,
     abort: null,
     modelFilter: 'all',
+    modelSort: 'cheapest',
     chatQuery: '',
     bannerDismissed: false,
     balanceText: ''
@@ -315,6 +316,24 @@
   }
 
   // ==================== MODEL CATALOG & SETTINGS ====================
+
+  function modelPriceScore(m) {
+    const p = m.pricing || {};
+    const inp = p.promptTextTokens ?? p.prompt_text_tokens;
+    const out = p.completionTextTokens ?? p.completion_text_tokens;
+    if (inp === undefined && out === undefined) return Number.POSITIVE_INFINITY;
+    const total = (Number(inp) || 0) + (Number(out) || 0);
+    return Number.isFinite(total) ? total : Number.POSITIVE_INFINITY;
+  }
+  function isPaidOnly(m) {
+    return Boolean(m.paid_only);
+  }
+  function tierBadgeHtml(m) {
+    return isPaidOnly(m)
+      ? '<span class="tier-badge paid" title="Requires paid balance">Paid</span>'
+      : '<span class="tier-badge free" title="Works with free / Quest balance">Free / Quest</span>';
+  }
+
   function normModel(raw) {
     const id = raw.id || raw.name || '';
     const publisher = raw.publisher || raw.brand || raw.owned_by || (id.includes('/') ? id.split('/')[0] : 'Pollinations');
@@ -331,7 +350,7 @@
       supported_parameters: Array.isArray(raw.supported_parameters) ? raw.supported_parameters : [],
       context_length: raw.context_length || raw.max_context_tokens || null,
       max_output: raw.top_provider?.max_completion_tokens || raw.max_output_tokens || null,
-      paid_only: Boolean(raw.paid_only),
+      paid_only: Boolean(raw.paid_only || raw.requires_paid_balance || raw.tier === 'paid'),
       reasoning: Boolean(raw.reasoning || /r1|opus|pro|o1|o3|deepseek-v4/i.test(id)),
       pricing: raw.pricing_default || raw.pricing || null,
       isFallback: Boolean(raw.isFallback)
@@ -413,7 +432,7 @@
 
     $('headerModelLogo').innerHTML = logoHtml(m);
     $('headerModelName').textContent = m.id;
-    $('headerModelPublisher').textContent = m.publisher + (m.isFallback ? ' (cached)' : '');
+    $('headerModelPublisher').innerHTML = `${esc(m.publisher)}${m.isFallback ? ' (cached)' : ''} ${tierBadgeHtml(m)}`;
 
     $('modalModelLogo').innerHTML = logoHtml(m);
     $('modalModelTitle').textContent = m.title || m.id;
@@ -423,6 +442,8 @@
   function renderModelList() {
     const q = ($('modelSearchInput').value || '').trim().toLowerCase();
     const list = state.models.filter(m => {
+      if (state.modelFilter === 'free' && isPaidOnly(m)) return false;
+      if (state.modelFilter === 'paid' && !isPaidOnly(m)) return false;
       if (state.modelFilter === 'vision' && !m.input_modalities.includes('image')) return false;
       if (state.modelFilter === 'reasoning' && !m.reasoning) return false;
       if (state.modelFilter === 'video' && !m.input_modalities.includes('video')) return false;
@@ -433,27 +454,65 @@
       $('modelList').innerHTML = `<div class="empty-history">No models match "${esc(q)}"</div>`;
       return;
     }
-    const groups = new Map();
-    list.forEach(m => {
-      if (!groups.has(m.publisher)) groups.set(m.publisher, []);
-      groups.get(m.publisher).push(m);
+
+    // Sort: Cheapest first (default), Publisher, or Largest context
+    const sortMode = state.modelSort || 'cheapest';
+    list.sort((a, b) => {
+      if (sortMode === 'cheapest') {
+        const freeDiff = (isPaidOnly(a) ? 1 : 0) - (isPaidOnly(b) ? 1 : 0);
+        if (freeDiff !== 0) return freeDiff;
+        const pa = modelPriceScore(a);
+        const pb = modelPriceScore(b);
+        if (pa !== pb) return pa - pb;
+        return a.id.localeCompare(b.id);
+      }
+      if (sortMode === 'context') {
+        return (b.context_length || 0) - (a.context_length || 0) || a.id.localeCompare(b.id);
+      }
+      return a.publisher.localeCompare(b.publisher) || a.id.localeCompare(b.id);
     });
+
     const curId = activeModel().id;
     let html = '';
-    for (const [pub, items] of groups.entries()) {
-      html += `<div class="model-group-label">${esc(pub)}</div>`;
-      items.forEach(m => {
-        const hasCustom = Boolean(state.prefs.settings[m.id]);
-        const priceIn = m.pricing ? fmtPerM(m.pricing.promptTextTokens ?? m.pricing.prompt_text_tokens) : null;
-        html += `<button type="button" class="model-option ${m.id === curId ? 'active' : ''}" data-model-id="${esc(m.id)}">
-          <span class="model-logo sm">${logoHtml(m)}</span>
-          <span class="model-option-copy">
-            <b><span>${esc(m.id)}</span>${hasCustom ? '<span class="custom-dot" title="Saved custom settings"></span>' : ''}</b>
-            <small>${esc([m.context_length ? fmtNum(m.context_length) + ' ctx' : '', priceIn || ''].filter(Boolean).join(' · ') || 'Text model')}</small>
-          </span>
-          ${m.id === curId ? '<span style="font-weight:700;">✓</span>' : ''}
-        </button>`;
+    const renderRow = (m) => {
+      const hasCustom = Boolean(state.prefs.settings[m.id]);
+      const p = m.pricing || {};
+      const priceIn = fmtPerM(p.promptTextTokens ?? p.prompt_text_tokens);
+      const priceOut = fmtPerM(p.completionTextTokens ?? p.completion_text_tokens);
+      const meta = [m.publisher, m.context_length ? fmtNum(m.context_length) + ' ctx' : '', priceIn ? `${priceIn} in` : '', priceOut ? `${priceOut} out` : ''].filter(Boolean).join(' · ');
+      return `<button type="button" class="model-option ${m.id === curId ? 'active' : ''}" data-model-id="${esc(m.id)}">
+        <span class="model-logo sm">${logoHtml(m)}</span>
+        <span class="model-option-copy">
+          <b><span style="overflow:hidden;text-overflow:ellipsis;">${esc(m.id)}</span>${hasCustom ? '<span class="custom-dot" title="Saved custom settings"></span>' : ''}</b>
+          <small>${esc(meta || 'Text model')}</small>
+        </span>
+        ${tierBadgeHtml(m)}
+      </button>`;
+    };
+
+    if (sortMode === 'publisher') {
+      const groups = new Map();
+      list.forEach(m => {
+        if (!groups.has(m.publisher)) groups.set(m.publisher, []);
+        groups.get(m.publisher).push(m);
       });
+      for (const [pub, items] of groups.entries()) {
+        html += `<div class="model-group-label">${esc(pub)}</div>`;
+        items.forEach(m => { html += renderRow(m); });
+      }
+    } else if (sortMode === 'cheapest') {
+      const freeItems = list.filter(m => !isPaidOnly(m));
+      const paidItems = list.filter(m => isPaidOnly(m));
+      if (freeItems.length) {
+        html += `<div class="model-group-label">Free / Quest Eligible · Cheapest First (${freeItems.length})</div>`;
+        freeItems.forEach(m => { html += renderRow(m); });
+      }
+      if (paidItems.length) {
+        html += `<div class="model-group-label">Paid Balance Required · Cheapest First (${paidItems.length})</div>`;
+        paidItems.forEach(m => { html += renderRow(m); });
+      }
+    } else {
+      list.forEach(m => { html += renderRow(m); });
     }
     $('modelList').innerHTML = html;
     $('modelList').querySelectorAll('.model-option').forEach(btn => {
@@ -496,7 +555,7 @@
           <div class="spec-item"><small>Publisher</small><b>${esc(m.publisher)}</b></div>
           <div class="spec-item"><small>Context Window</small><b>${fmtNum(m.context_length)} tokens</b></div>
           <div class="spec-item"><small>Max Output</small><b>${fmtNum(m.max_output)} tokens</b></div>
-          <div class="spec-item"><small>Access</small><b>${m.paid_only ? 'Paid balance' : 'Key dependent'}</b></div>
+          <div class="spec-item"><small>Access</small><b>${m.paid_only ? 'Paid balance required' : 'Free / Quest eligible'}</b></div>
         </div>
       </div>
       <div class="card">
@@ -1252,7 +1311,7 @@
     const p = state.prefs.profile;
     const labelName = p?.name || p?.username || state.prefs.displayName || 'You';
     $('connectDot').classList.toggle('on', has);
-    $('connectLabel').textContent = has ? (p?.username ? `@${p.username}` : 'Pollinations connected') : 'Sign in with Pollinations';
+    $('connectLabel').textContent = has ? (p?.username ? `@${p.username}` : 'Pollinations connected') : 'Connect account';
     $('profileName').textContent = labelName;
     if (p?.picture) {
       $('profileAvatar').innerHTML = `<img src="${esc(p.picture)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%;filter:grayscale(100%);" />`;
@@ -1270,7 +1329,7 @@
       $('oauthUserSub').textContent = has
         ? [p?.username ? `@${p.username}` : '', p?.email || '', state.balanceText || 'Scoped key active'].filter(Boolean).join(' · ')
         : 'Authorize a scoped text key via enter.pollinations.ai';
-      $('polliLoginBtn').textContent = has ? 'Reconnect' : 'Sign in with Pollinations';
+      $('polliLoginBtn').textContent = has ? 'Reconnect' : 'Connect account';
       $('clearKeyBtn').classList.toggle('hidden', !has);
     }
   }
@@ -1370,6 +1429,7 @@
     };
     $('refreshModelsBtn').onclick = () => fetchModels(true);
     $('modelSearchInput').oninput = renderModelList;
+    if ($('modelSortSelect')) $('modelSortSelect').onchange = (e) => { state.modelSort = e.target.value; renderModelList(); };
     document.querySelectorAll('#modelFilterPills .filter-pill').forEach(btn => {
       btn.onclick = () => {
         state.modelFilter = btn.dataset.filter;
@@ -1517,6 +1577,13 @@
     window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (depth === 0) $('dropOverlay').classList.remove('show'); });
     window.addEventListener('drop', (e) => { e.preventDefault(); depth = 0; $('dropOverlay').classList.remove('show'); if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files); });
 
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', () => {
+        const panel = document.querySelector('.main-panel');
+        if (panel) panel.style.height = `${window.visualViewport.height}px`;
+      });
+    }
     $('messagesScroll').onscroll = () => $('scrollBottomBtn').classList.toggle('show', !nearBottom());
     $('scrollBottomBtn').onclick = () => scrollToBottom(false);
 
