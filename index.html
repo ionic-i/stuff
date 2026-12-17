@@ -525,6 +525,30 @@
       </section>
     </div>
 
+        <!-- Monochrome Image Viewer Lightbox -->
+    <div id="imgViewerBackdrop" class="img-viewer-backdrop" role="dialog" aria-modal="true" aria-label="Image viewer">
+      <div class="img-viewer-bar">
+        <div class="img-viewer-title">
+          <span id="imgViewerName">Image</span>
+          <span id="imgViewerCount" class="img-viewer-count"></span>
+        </div>
+        <div class="img-viewer-controls">
+          <button id="imgZoomOutBtn" class="iv-btn" type="button" title="Zoom out (-)" aria-label="Zoom out">−</button>
+          <span id="imgZoomLabel" class="img-zoom-label">100%</span>
+          <button id="imgZoomInBtn" class="iv-btn" type="button" title="Zoom in (+)" aria-label="Zoom in">+</button>
+          <button id="imgResetBtn" class="iv-btn" type="button" title="Reset zoom (0)">Reset</button>
+          <a id="imgOpenLink" class="iv-btn" href="#" target="_blank" rel="noopener noreferrer" title="Open in new tab">Open</a>
+          <a id="imgDownloadLink" class="iv-btn" href="#" download title="Download image">Save</a>
+          <button id="imgCloseBtn" class="iv-btn iv-close" type="button" title="Close (Esc)" aria-label="Close image viewer">×</button>
+        </div>
+      </div>
+      <div id="imgViewerStage" class="img-viewer-stage">
+        <button id="imgPrevBtn" class="iv-nav iv-prev" type="button" aria-label="Previous image">‹</button>
+        <img id="imgViewerImg" alt="" draggable="false" />
+        <button id="imgNextBtn" class="iv-nav iv-next" type="button" aria-label="Next image">›</button>
+      </div>
+    </div>
+
     <div id="toastContainer" class="toast-container"></div>
   </div>
 

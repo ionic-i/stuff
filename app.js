@@ -736,19 +736,87 @@
     if (!a) return false;
     if (a.type?.startsWith('image/')) return true;
     if (a.dataUrl?.startsWith('data:image/')) return true;
-    return /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(a.name || a.url || '');
+    return /\.(png|jpe?g|gif|webp|avif|bmp|svg|heic|heif)$/i.test(a.name || a.url || '');
   }
 
   function renderAttachments(atts) {
     if (!atts?.length) return '';
-    return `<div class="att-list">${atts.map(a => {
+    return `<div class="att-list">${atts.map((a, idx) => {
       const displaySrc = a.dataUrl || a.url;
-      const linkHref = a.url || a.dataUrl;
+      const altSrc = a.dataUrl && a.url ? (displaySrc === a.dataUrl ? a.url : a.dataUrl) : '';
+      const openUrl = a.url || a.dataUrl || '';
       if (isImageAtt(a) && displaySrc) {
-        return `<a class="att-img-link" href="${esc(linkHref)}" target="_blank" rel="noopener noreferrer" title="${esc(a.name || 'Image')}"><img src="${esc(displaySrc)}" alt="${esc(a.name || 'Uploaded image')}" decoding="async" /></a>`;
+        return `<button type="button" class="att-img-btn" data-iv-idx="${idx}" data-iv-src="${esc(displaySrc)}" data-iv-open="${esc(openUrl)}" data-iv-name="${esc(a.name || 'Image')}" title="View ${esc(a.name || 'image')}"><img src="${esc(displaySrc)}" data-alt-src="${esc(altSrc)}" alt="${esc(a.name || 'Uploaded image')}" /></button>`;
       }
       return `<div class="att-file-chip"><i data-lucide="file-text" style="width:15px;height:15px;flex:none;"></i><span><b>${esc(a.name || 'File')}</b><small>${esc(a.sourceLabel || fmtBytes(a.size))}</small></span></div>`;
     }).join('')}</div>`;
+  }
+
+  // ==================== MONOCHROME IMAGE VIEWER ====================
+  const ivState = { items: [], index: 0, zoom: 1, x: 0, y: 0, dragging: false, sx: 0, sy: 0 };
+
+  function ivApplyTransform() {
+    const img = $('imgViewerImg');
+    if (!img) return;
+    img.style.transform = `translate3d(${ivState.x}px, ${ivState.y}px, 0) scale(${ivState.zoom})`;
+    if ($('imgZoomLabel')) $('imgZoomLabel').textContent = `${Math.round(ivState.zoom * 100)}%`;
+  }
+
+  function ivRender() {
+    const item = ivState.items[ivState.index];
+    if (!item || !$('imgViewerImg')) return;
+    ivState.zoom = 1; ivState.x = 0; ivState.y = 0;
+    $('imgViewerImg').src = item.src;
+    $('imgViewerImg').alt = item.name || 'Image';
+    if ($('imgViewerName')) $('imgViewerName').textContent = item.name || 'Image';
+    if ($('imgViewerCount')) $('imgViewerCount').textContent = ivState.items.length > 1 ? `${ivState.index + 1} / ${ivState.items.length}` : '';
+    const href = item.openUrl || item.src;
+    if ($('imgOpenLink')) $('imgOpenLink').href = href;
+    if ($('imgDownloadLink')) { $('imgDownloadLink').href = item.src; $('imgDownloadLink').download = item.name || 'image.png'; }
+    if ($('imgPrevBtn')) $('imgPrevBtn').classList.toggle('hidden', ivState.items.length <= 1);
+    if ($('imgNextBtn')) $('imgNextBtn').classList.toggle('hidden', ivState.items.length <= 1);
+    ivApplyTransform();
+  }
+
+  function openImageViewer(items, startIndex = 0) {
+    if (!items?.length || !$('imgViewerBackdrop')) return;
+    ivState.items = items;
+    ivState.index = Math.max(0, Math.min(startIndex, items.length - 1));
+    ivRender();
+    $('imgViewerBackdrop').classList.add('open');
+  }
+
+  function closeImageViewer() {
+    if ($('imgViewerBackdrop')) $('imgViewerBackdrop').classList.remove('open');
+  }
+
+  function initImageViewer() {
+    const bd = $('imgViewerBackdrop');
+    if (!bd || bd.dataset.init) return;
+    bd.dataset.init = '1';
+    const zoomBy = (delta) => { ivState.zoom = Math.max(0.5, Math.min(4, +(ivState.zoom + delta).toFixed(2))); if (ivState.zoom <= 1) { ivState.x = 0; ivState.y = 0; } ivApplyTransform(); };
+    $('imgCloseBtn').onclick = closeImageViewer;
+    $('imgZoomInBtn').onclick = () => zoomBy(0.25);
+    $('imgZoomOutBtn').onclick = () => zoomBy(-0.25);
+    $('imgResetBtn').onclick = () => { ivState.zoom = 1; ivState.x = 0; ivState.y = 0; ivApplyTransform(); };
+    $('imgPrevBtn').onclick = () => { ivState.index = (ivState.index - 1 + ivState.items.length) % ivState.items.length; ivRender(); };
+    $('imgNextBtn').onclick = () => { ivState.index = (ivState.index + 1) % ivState.items.length; ivRender(); };
+    const stage = $('imgViewerStage');
+    stage.onclick = (e) => { if (e.target === stage) closeImageViewer(); };
+    stage.ondblclick = () => { ivState.zoom = ivState.zoom > 1 ? 1 : 2; ivState.x = 0; ivState.y = 0; ivApplyTransform(); };
+    stage.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 0.2 : -0.2); }, { passive: false });
+    stage.onmousedown = (e) => { if (ivState.zoom <= 1 || e.target !== $('imgViewerImg')) return; ivState.dragging = true; ivState.sx = e.clientX - ivState.x; ivState.sy = e.clientY - ivState.y; stage.classList.add('is-dragging'); };
+    window.addEventListener('mousemove', (e) => { if (!ivState.dragging) return; ivState.x = e.clientX - ivState.sx; ivState.y = e.clientY - ivState.sy; ivApplyTransform(); });
+    window.addEventListener('mouseup', () => { if (!ivState.dragging) return; ivState.dragging = false; stage.classList.remove('is-dragging'); });
+    document.addEventListener('keydown', (e) => {
+      if (!bd.classList.contains('open')) return;
+      if (e.key === 'Escape') closeImageViewer();
+      else if (e.key === 'ArrowLeft' && ivState.items.length > 1) { ivState.index = (ivState.index - 1 + ivState.items.length) % ivState.items.length; ivRender(); }
+      else if (e.key === 'ArrowRight' && ivState.items.length > 1) { ivState.index = (ivState.index + 1) % ivState.items.length; ivRender(); }
+      else if (e.key === '+' || e.key === '=') zoomBy(0.25);
+      else if (e.key === '-') zoomBy(-0.25);
+      else if (e.key === '0') { ivState.zoom = 1; ivState.x = 0; ivState.y = 0; ivApplyTransform(); }
+    });
   }
 
   function renderMessages() {
@@ -983,6 +1051,30 @@
     root.querySelectorAll('.code-wrap-btn').forEach(btn => {
       btn.onclick = () => btn.closest('.code-block-wrapper')?.querySelector('pre')?.classList.toggle('wrap-lines');
     });
+    root.querySelectorAll('.att-img-btn').forEach(btn => {
+      const img = btn.querySelector('img');
+      if (img) {
+        img.onerror = () => {
+          const alt = img.dataset.altSrc;
+          if (alt && img.src !== alt) { img.dataset.altSrc = ''; img.src = alt; }
+          else {
+            const chip = document.createElement('div');
+            chip.className = 'att-file-chip';
+            chip.innerHTML = `<span><b>${esc(btn.dataset.ivName || 'Image')}</b><small>Preview unavailable</small></span>`;
+            btn.replaceWith(chip);
+          }
+        };
+      }
+      btn.onclick = () => {
+        const list = btn.closest('.att-list');
+        const btns = list ? Array.from(list.querySelectorAll('.att-img-btn')) : [btn];
+        const items = btns.map(b => ({ src: b.querySelector('img')?.currentSrc || b.dataset.ivSrc, openUrl: b.dataset.ivOpen, name: b.dataset.ivName }));
+        openImageViewer(items, Math.max(0, btns.indexOf(btn)));
+      };
+    });
+    root.querySelectorAll('.markdown-body img').forEach(img => {
+      img.onclick = () => openImageViewer([{ src: img.currentSrc || img.src, openUrl: img.src, name: img.alt || 'Image' }], 0);
+    });
     enhanceTables(root);
     root.querySelectorAll('.msg-action-btn').forEach(btn => {
       btn.onclick = async () => {
@@ -1034,10 +1126,17 @@
 
   async function handleFiles(fileList) {
     for (const file of Array.from(fileList || [])) {
-      const isImg = file.type.startsWith('image/');
+      const extMime = (name) => {
+        const m = String(name || '').toLowerCase().match(/\.(png|jpe?g|gif|webp|avif|bmp|svg|heic|heif)$/);
+        if (!m) return '';
+        const e = m[1] === 'jpg' ? 'jpeg' : m[1];
+        return `image/${e}`;
+      };
+      const inferredMime = file.type || extMime(file.name) || 'application/octet-stream';
+      const isImg = inferredMime.startsWith('image/');
       const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
       const isVid = file.type.startsWith('video/');
-      const att = { name: file.name, type: file.type || 'application/octet-stream', size: file.size, sourceLabel: 'Reading...' };
+      const att = { name: file.name, type: inferredMime, size: file.size, sourceLabel: 'Reading...' };
       let resolveReady;
       att._ready = new Promise(r => { resolveReady = r; });
       state.pendingFiles.push(att);
@@ -1047,7 +1146,9 @@
           att.text = await readText(file);
           att.sourceLabel = `Text · ${fmtBytes(file.size)}`;
         } else {
-          att.dataUrl = await readDataUrl(file);
+          let durl = await readDataUrl(file);
+          if (isImg && durl.startsWith('data:application/octet-stream;')) durl = durl.replace('data:application/octet-stream;', `data:${inferredMime};`);
+          att.dataUrl = durl;
           if (state.prefs.uploadMode === 'media') {
             try {
               att.url = await uploadToPollinationsMedia(file);
@@ -1078,6 +1179,7 @@
       <div style="min-width:0;"><span>${esc(f.name)}</span><small>${esc(f.sourceLabel)}</small></div>
       <button type="button" data-rm="${i}" aria-label="Remove"><i data-lucide="x" style="width:13px;height:13px;"></i></button>
     </div>`).join('');
+    box.querySelectorAll('.pending-file img').forEach((img, idx) => { img.onclick = () => openImageViewer([{ src: img.currentSrc || img.src, openUrl: img.src, name: img.closest('.pending-file')?.querySelector('span')?.textContent || 'Image' }], 0); });
     box.querySelectorAll('button[data-rm]').forEach(b => {
       b.onclick = () => { state.pendingFiles.splice(Number(b.dataset.rm), 1); renderPendingFiles(); };
     });
@@ -1769,6 +1871,7 @@
 
   async function init() {
     setupMarked();
+    initImageViewer();
     applyTheme();
     $('uploadModeBtn').textContent = state.prefs.uploadMode === 'media' ? 'Media URL' : 'Base64';
     updateAccountUI();
