@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>polli — Pollinations AI Text Chat</title>
+
+  <!-- KaTeX (Math Rendering) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+
+  <!-- Marked & DOMPurify (Markdown + XSS Sanitization) -->
+  <script src="https://cdn.jsdelivr.net/npm/marked@14.1.4/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.7/dist/purify.min.js"></script>
+
+  <!-- Highlight.js (Code Blocks) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.10.0/highlight.min.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
+
+    <!-- Drag & Drop Upload Overlay -->
+    <div id="dropOverlay" class="drop-overlay">
+      <i data-lucide="upload-cloud" style="width:44px;height:44px;"></i>
+      <b>Drop files to upload</b>
+      <small>Images, PDFs, videos, and text files via Pollinations Media Upload</small>
+    </div>
+
+    <!-- ==================== SIDEBAR ==================== -->
+    <aside id="sidebar" class="sidebar">
+      <div class="side-top">
+        <button id="brandBtn" class="brand" type="button">
+          <span class="brand-mark"><span></span><span></span><span></span><span></span></span>
+          <span>polli</span>
+        </button>
+        <button id="collapseSidebarBtn" class="icon-btn" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">
+          <i data-lucide="panel-left-close" style="width:18px;height:18px;"></i>
+        </button>
+      </div>
+
+      <button id="newChatBtn" class="new-chat-btn" type="button">
+        <i data-lucide="message-square-plus" style="width:16px;height:16px;"></i>
+        <span>New chat</span>
+        <kbd>⌘K</kbd>
+      </button>
+
+      <!-- MODEL DROPDOWN IN SIDEBAR -->
+      <div class="sidebar-model-wrap">
+        <div class="section-label">
+          <span>Active model</span>
+          <button id="refreshModelsBtn" type="button" title="Refresh live model catalog">
+            <i data-lucide="refresh-cw" id="refreshIcon" style="width:11px;height:11px;"></i>
+            <span id="modelCountText">0</span>
+          </button>
+        </div>
+
+        <button id="modelDropdownBtn" class="sidebar-model-btn" type="button">
+          <span id="sidebarModelLogo" class="model-logo">AI</span>
+          <span class="sidebar-model-copy">
+            <b id="sidebarModelName">openai/gpt-5.4-nano</b>
+            <small id="sidebarModelMeta">OpenAI · Loading catalog</small>
+          </span>
+          <i data-lucide="chevrons-up-down" style="width:14px;height:14px;color:var(--ink-muted);flex:none;"></i>
+        </button>
+
+        <div id="modelPopover" class="model-popover">
+          <div class="model-popover-head">
+            <div class="search-input-wrap">
+              <i data-lucide="search" style="width:13px;height:13px;color:var(--ink-muted);"></i>
+              <input id="modelSearchInput" type="text" placeholder="Search publisher/model or alias..." />
+            </div>
+            <div class="filter-pills" id="modelFilterPills">
+              <button type="button" class="filter-pill active" data-filter="all">All</button>
+              <button type="button" class="filter-pill" data-filter="vision">Vision/PDF</button>
+              <button type="button" class="filter-pill" data-filter="reasoning">Reasoning</button>
+              <button type="button" class="filter-pill" data-filter="video">Video</button>
+            </div>
+          </div>
+          <div id="modelList" class="model-list"></div>
+        </div>
+      </div>
+
+      <!-- Connect Pollinations shortcut -->
+      <button id="connectBtn" class="connect-item" type="button">
+        <i data-lucide="key-round" style="width:15px;height:15px;"></i>
+        <span id="connectLabel">Connect Pollinations</span>
+        <span id="connectDot" class="status-dot"></span>
+      </button>
+
+      <!-- Conversations -->
+      <div class="section-label">
+        <span>Your conversations</span>
+        <span id="chatCountText">0</span>
+      </div>
+      <div class="search-input-wrap chat-search">
+        <i data-lucide="search" style="width:13px;height:13px;color:var(--ink-muted);"></i>
+        <input id="chatSearchInput" type="text" placeholder="Search chats..." />
+      </div>
+      <div id="chatList" class="chat-list"></div>
+
+      <!-- Sidebar Footer: Settings + Theme + Account Profile -->
+      <div class="side-bottom">
+        <div class="side-actions-row">
+          <button id="openSettingsBtn" class="side-btn" type="button">
+            <i data-lucide="settings" style="width:14px;height:14px;"></i>
+            <span>Settings</span>
+          </button>
+          <button id="themeToggleBtn" class="side-btn icon-only" type="button" title="Toggle light/dark theme" aria-label="Toggle theme">
+            <i data-lucide="sun" id="themeIcon" style="width:14px;height:14px;"></i>
+          </button>
+        </div>
+
+        <button id="profileBtn" class="profile-btn" type="button">
+          <span id="profileAvatar" class="avatar">Y</span>
+          <span class="profile-copy">
+            <b id="profileName">You</b>
+            <small id="profileSub">Local workspace</small>
+          </span>
+          <i data-lucide="more-horizontal" style="width:16px;height:16px;color:var(--ink-muted);"></i>
+        </button>
+
+        <div id="profileMenu" class="profile-menu">
+          <button type="button" id="menuSettingsBtn"><i data-lucide="settings-2" style="width:14px;height:14px;"></i> Settings &amp; account</button>
+          <button type="button" id="menuExportBtn"><i data-lucide="download" style="width:14px;height:14px;"></i> Export workspace (JSON)</button>
+          <label><i data-lucide="upload" style="width:14px;height:14px;"></i> Import workspace<input id="menuImportInput" type="file" accept="application/json,.json" /></label>
+          <a href="https://enter.pollinations.ai/keys" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link" style="width:14px;height:14px;"></i> Manage Pollinations keys</a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== MAIN CHAT AREA ==================== -->
+    <main class="main-panel">
+      <!-- Top Header: Sidebar Toggle + Active Model Banner + Info Button -->
+      <header class="topbar">
+        <div class="top-left">
+          <button id="toggleSidebarBtn" class="icon-btn" type="button" title="Toggle sidebar" aria-label="Toggle sidebar">
+            <i data-lucide="panel-left" style="width:19px;height:19px;"></i>
+          </button>
+
+          <div class="active-model-pill">
+            <span id="headerModelLogo" class="model-logo sm">AI</span>
+            <span class="active-model-meta">
+              <b id="headerModelName">openai/gpt-5.4-nano</b>
+              <small id="headerModelPublisher">OpenAI</small>
+            </span>
+          </div>
+
+          <button id="modelInfoBtn" class="model-info-btn" type="button" title="Model details, pricing &amp; parameters">
+            <i data-lucide="info" style="width:15px;height:15px;"></i>
+            <span class="model-info-label">Model Info</span>
+          </button>
+        </div>
+
+        <div class="top-right">
+          <button id="contextMeterBtn" class="context-meter" type="button" title="Context window usage">
+            <span id="contextMeterText">0 / 65.5k</span>
+            <span class="meter-track"><span id="contextMeterFill" class="meter-fill"></span></span>
+          </button>
+          <button id="exportChatBtn" class="icon-btn" type="button" title="Export current chat as Markdown" aria-label="Export chat">
+            <i data-lucide="download" style="width:17px;height:17px;"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Scrollable Messages Area -->
+      <div id="messagesScroll" class="messages-scroll">
+        <div id="messagesColumn" class="messages-column"></div>
+        <button id="scrollBottomBtn" class="scroll-bottom-btn" type="button">
+          <i data-lucide="arrow-down" style="width:13px;height:13px;"></i>
+          <span>Jump to latest</span>
+        </button>
+      </div>
+
+      <!-- Composer -->
+      <div class="composer-wrap">
+        <div class="composer-inner">
+          <div id="noKeyBanner" class="nokey-banner">
+            <span>Add your Pollinations API key (<code>sk_...</code>) in Settings to chat and upload media.</span>
+            <div style="display:flex;gap:6px;">
+              <button id="bannerSettingsBtn" class="btn-primary" type="button" style="height:28px;padding:0 10px;font-size:11px;">Open Settings</button>
+              <button id="dismissBannerBtn" class="icon-btn" type="button" style="width:28px;height:28px;"><i data-lucide="x" style="width:14px;height:14px;"></i></button>
+            </div>
+          </div>
+
+          <div id="pendingFiles" class="pending-files"></div>
+
+          <div class="composer-box">
+            <textarea id="promptInput" rows="1" placeholder="Ask anything... (Markdown, KaTeX math, paste images, drop PDFs)"></textarea>
+            <div class="composer-controls">
+              <div class="composer-left">
+                <input id="fileInput" type="file" multiple class="hidden" accept="image/*,application/pdf,video/*,text/*,.md,.markdown,.csv,.json,.xml,.html,.css,.js,.ts,.tsx,.jsx,.py,.java,.c,.cpp,.h,.sh,.yaml,.yml,.toml,.log" />
+                <button id="attachBtn" class="attach-btn" type="button" title="Attach image, PDF, video, or text file">
+                  <i data-lucide="paperclip" style="width:16px;height:16px;"></i>
+                  <span>Attach</span>
+                </button>
+                <button id="uploadModeBtn" class="mode-chip" type="button" title="Switch upload mode: Pollinations Media Upload vs Inline Base64">Media URL</button>
+              </div>
+              <div class="composer-right">
+                <span class="composer-hint">Enter send · Shift+Enter newline</span>
+                <button id="stopBtn" class="stop-btn" type="button">
+                  <i data-lucide="square" style="width:11px;height:11px;fill:currentColor;"></i>
+                  <span>Stop</span>
+                </button>
+                <button id="sendBtn" class="send-btn" type="button" title="Send message" aria-label="Send message">
+                  <i data-lucide="arrow-up" style="width:16px;height:16px;"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="composer-foot">
+            <span>Pollinations text API only · Stored locally in IndexedDB</span>
+            <span id="chatStatsText">0 msgs</span>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ==================== MODEL STUDIO MODAL (Info + Pricing + Params) ==================== -->
+    <div id="modelModalBackdrop" class="modal-backdrop">
+      <section class="modal" role="dialog" aria-modal="true" aria-label="Model details">
+        <div class="modal-header">
+          <div style="display:flex;align-items:center;gap:11px;min-width:0;">
+            <span id="modalModelLogo" class="model-logo lg">AI</span>
+            <div style="min-width:0;">
+              <div class="modal-kicker">MODEL STUDIO</div>
+              <h2 id="modalModelTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Model Details</h2>
+              <small id="modalModelId" style="color:var(--ink-muted);font-family:monospace;font-size:11px;"></small>
+            </div>
+          </div>
+          <button id="closeModelModalBtn" class="icon-btn" type="button" aria-label="Close"><i data-lucide="x" style="width:18px;height:18px;"></i></button>
+        </div>
+
+        <div class="modal-tabs">
+          <button type="button" class="modal-tab active" data-model-tab="overview">Overview &amp; Pricing</button>
+          <button type="button" class="modal-tab" data-model-tab="tuning">Generation Settings</button>
+        </div>
+
+        <div class="modal-body">
+          <div id="modelTabOverview" style="display:flex;flex-direction:column;gap:12px;"></div>
+
+          <div id="modelTabTuning" class="hidden" style="display:flex;flex-direction:column;gap:13px;">
+            <div class="card" style="font-size:11.5px;color:var(--ink-secondary);">
+              Every change saves automatically for this model. Switching models restores each model's own system prompt, context length, output window, and sampling settings.
+            </div>
+
+            <div class="field">
+              <div class="field-head">
+                <label for="paramSystemPrompt">System Prompt</label>
+                <output id="sysPromptTokOut">0 tok</output>
+              </div>
+              <textarea id="paramSystemPrompt" class="textarea-input" placeholder="Set instructions for this model..."></textarea>
+              <div class="preset-row">
+                <button type="button" class="preset-btn" data-preset="helpful">Helpful</button>
+                <button type="button" class="preset-btn" data-preset="coder">Senior Dev</button>
+                <button type="button" class="preset-btn" data-preset="math">Math Tutor (KaTeX)</button>
+                <button type="button" class="preset-btn" data-preset="concise">Concise</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-head">
+                <label for="paramContextLength">Context Length (history tokens)</label>
+                <output id="ctxOut">65,536</output>
+              </div>
+              <input id="paramContextLength" class="range-input" type="range" min="2048" max="262144" step="1024" />
+              <small id="ctxNativeHint">Native limit: auto</small>
+            </div>
+
+            <div class="field">
+              <div class="field-head">
+                <label for="paramMaxTokens">Output Window (max_tokens)</label>
+                <output id="maxTokOut">4,096</output>
+              </div>
+              <input id="paramMaxTokens" class="text-input" type="number" min="0" max="131072" step="64" />
+              <small>Set to 0 to use the model provider's default output window.</small>
+            </div>
+
+            <div class="two-col">
+              <div class="field">
+                <div class="field-head"><label for="paramTemp">Temperature</label><output id="tempOut">0.70</output></div>
+                <input id="paramTemp" class="range-input" type="range" min="0" max="2" step="0.05" />
+              </div>
+              <div class="field">
+                <div class="field-head"><label for="paramTopP">Top P (Probability)</label><output id="topPOut">1.00</output></div>
+                <input id="paramTopP" class="range-input" type="range" min="0.05" max="1" step="0.05" />
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div class="field">
+                <div class="field-head"><label for="paramFreqPen">Frequency Penalty</label><output id="freqOut">0.0</output></div>
+                <input id="paramFreqPen" class="range-input" type="range" min="-2" max="2" step="0.1" />
+              </div>
+              <div class="field">
+                <div class="field-head"><label for="paramPresPen">Presence Penalty</label><output id="presOut">0.0</output></div>
+                <input id="paramPresPen" class="range-input" type="range" min="-2" max="2" step="0.1" />
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div class="field">
+                <label for="paramTopK" style="font-size:12px;font-weight:560;">Top K (0 = off)</label>
+                <input id="paramTopK" class="text-input" type="number" min="0" max="200" step="1" />
+              </div>
+              <div class="field">
+                <label for="paramSeed" style="font-size:12px;font-weight:560;">Seed (optional)</label>
+                <input id="paramSeed" class="text-input" type="number" placeholder="Random" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="paramReasoning" style="font-size:12px;font-weight:560;">Reasoning Effort</label>
+              <select id="paramReasoning" class="select-input">
+                <option value="">Default (Model decides)</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="paramStop" style="font-size:12px;font-weight:560;">Stop Sequences (comma-separated)</label>
+              <input id="paramStop" class="text-input" type="text" placeholder="e.g. END, ###" />
+            </div>
+
+            <div class="field">
+              <label for="paramFallbacks" style="font-size:12px;font-weight:560;">Fallback Models (up to 3 comma-separated IDs)</label>
+              <input id="paramFallbacks" class="text-input" type="text" placeholder="e.g. deepseek/deepseek-v4.1-flash" />
+            </div>
+
+            <div class="btn-row">
+              <button id="resetModelBtn" class="btn-secondary" type="button">Reset defaults</button>
+              <button id="doneModelBtn" class="btn-primary" type="button">Done</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== SETTINGS & ACCOUNT MODAL ==================== -->
+    <div id="settingsModalBackdrop" class="modal-backdrop">
+      <section class="modal" role="dialog" aria-modal="true" aria-label="Settings and account">
+        <div class="modal-header">
+          <div>
+            <div class="modal-kicker">YOUR WORKSPACE</div>
+            <h2>Settings &amp; Account</h2>
+          </div>
+          <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="Close"><i data-lucide="x" style="width:18px;height:18px;"></i></button>
+        </div>
+
+        <div class="modal-tabs">
+          <button type="button" class="modal-tab active" data-settings-tab="account">Account &amp; API</button>
+          <button type="button" class="modal-tab" data-settings-tab="appearance">Appearance</button>
+          <button type="button" class="modal-tab" data-settings-tab="data">Chats &amp; Backup</button>
+        </div>
+
+        <div class="modal-body">
+          <!-- Account -->
+          <div id="settingsTabAccount" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="card">
+              <div class="card-title">Pollinations API Key</div>
+              <div class="key-row">
+                <input id="apiKeyInput" class="text-input" type="password" placeholder="sk_..." autocomplete="off" spellcheck="false" />
+                <button id="toggleKeyVisBtn" class="btn-secondary" type="button" title="Show/hide key"><i data-lucide="eye" style="width:15px;height:15px;"></i></button>
+                <button id="saveKeyBtn" class="btn-primary" type="button">Save</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--ink-muted);">
+                <a href="https://enter.pollinations.ai/keys" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;">Get a key at enter.pollinations.ai</a>
+                <button id="clearKeyBtn" type="button" style="border:0;background:transparent;text-decoration:underline;font-size:11.5px;color:var(--ink-muted);">Disconnect</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span class="card-title">Live Balance</span>
+                <button id="checkBalanceBtn" class="btn-secondary" type="button" style="height:28px;padding:0 10px;font-size:11px;">Check balance</button>
+              </div>
+              <div id="balanceBox" class="balance-box">Save your API key and check live Pollen balance from /account/balance.</div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Local Profile</div>
+              <div class="field">
+                <label for="displayNameInput" style="font-size:12px;">Display name</label>
+                <input id="displayNameInput" class="text-input" type="text" maxlength="32" placeholder="You" />
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Endpoints</div>
+              <div class="field">
+                <label for="baseUrlInput" style="font-size:11.5px;">Text API Base URL</label>
+                <input id="baseUrlInput" class="text-input" type="url" value="https://gen.pollinations.ai" />
+              </div>
+              <div class="field">
+                <label for="mediaUrlInput" style="font-size:11.5px;">Media Upload Endpoint</label>
+                <input id="mediaUrlInput" class="text-input" type="url" value="https://media.pollinations.ai/upload" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Appearance -->
+          <div id="settingsTabAppearance" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="card">
+              <div class="card-title">Monochrome Theme</div>
+              <div class="field">
+                <label for="themeSelect" style="font-size:12px;">Color scheme (Black, White &amp; Grey)</label>
+                <select id="themeSelect" class="select-input">
+                  <option value="dark">Dark mode</option>
+                  <option value="light">Light mode</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="fontSizeSelect" style="font-size:12px;">Chat font size</label>
+                <select id="fontSizeSelect" class="select-input">
+                  <option value="14">Small (14px)</option>
+                  <option value="15">Default (15px)</option>
+                  <option value="16">Comfortable (16px)</option>
+                  <option value="18">Large (18px)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Behavior</div>
+              <label class="toggle-row"><span>Stream responses (SSE)</span><input id="settingStream" type="checkbox" /></label>
+              <label class="toggle-row"><span>Render KaTeX math</span><input id="settingKatex" type="checkbox" /></label>
+              <label class="toggle-row"><span>Show token &amp; cost telemetry</span><input id="settingTelemetry" type="checkbox" /></label>
+              <label class="toggle-row"><span>Enter to send (Shift+Enter newline)</span><input id="settingEnterSend" type="checkbox" /></label>
+              <label class="toggle-row"><span>Auto-trim very long history to Context Length</span><input id="settingAutoTrim" type="checkbox" /></label>
+            </div>
+          </div>
+
+          <!-- Data -->
+          <div id="settingsTabData" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="card">
+              <div class="card-title">IndexedDB Workspace Storage</div>
+              <p id="storageStats" style="margin:0;font-size:12px;color:var(--ink-secondary);"></p>
+              <div class="btn-row" style="justify-content:flex-start;margin-top:4px;">
+                <button id="exportAllBtn" class="btn-secondary" type="button"><i data-lucide="download" style="width:14px;height:14px;"></i> Export all (JSON)</button>
+                <label class="btn-secondary"><i data-lucide="upload" style="width:14px;height:14px;"></i> Import backup<input id="importAllInput" type="file" accept="application/json,.json" /></label>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-title">Danger Zone</div>
+              <div class="btn-row" style="justify-content:flex-start;">
+                <button id="resetAllModelsBtn" class="btn-secondary" type="button">Reset all saved model settings</button>
+                <button id="deleteAllChatsBtn" class="btn-secondary" type="button">Delete all conversations</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Custom Confirm/Prompt Dialog -->
+    <div id="dialogBackdrop" class="modal-backdrop">
+      <section class="modal dialog-modal" role="dialog" aria-modal="true">
+        <div class="modal-header">
+          <h2 id="dialogTitle">Confirm</h2>
+        </div>
+        <div class="dialog-body">
+          <p id="dialogMsg"></p>
+          <input id="dialogInput" class="text-input hidden" type="text" />
+          <div class="btn-row">
+            <button id="dialogCancelBtn" class="btn-secondary" type="button">Cancel</button>
+            <button id="dialogOkBtn" class="btn-primary" type="button">Confirm</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div id="toastContainer" class="toast-container"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
