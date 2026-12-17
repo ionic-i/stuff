@@ -732,6 +732,15 @@
     if ($('chatStatsText')) $('chatStatsText').textContent = chat ? `${chat.messages.length} msgs · ~${fmtNum(used)} tok` : '0 msgs';
   }
 
+  function shortFileName(name, max = 22) {
+    const raw = String(name || 'image');
+    if (raw.length <= max) return raw;
+    const dot = raw.lastIndexOf('.');
+    const ext = (dot > 0 && raw.length - dot <= 6) ? raw.slice(dot) : '';
+    const keep = Math.max(6, max - ext.length - 1);
+    return raw.slice(0, keep) + '…' + ext;
+  }
+
   function isImageAtt(a) {
     if (!a) return false;
     if (a.type?.startsWith('image/')) return true;
@@ -746,9 +755,9 @@
       const altSrc = a.dataUrl && a.url ? (displaySrc === a.dataUrl ? a.url : a.dataUrl) : '';
       const openUrl = a.url || a.dataUrl || '';
       if (isImageAtt(a) && displaySrc) {
-        return `<button type="button" class="att-img-btn" data-iv-idx="${idx}" data-iv-src="${esc(displaySrc)}" data-iv-open="${esc(openUrl)}" data-iv-name="${esc(a.name || 'Image')}" title="View ${esc(a.name || 'image')}"><img src="${esc(displaySrc)}" data-alt-src="${esc(altSrc)}" alt="${esc(a.name || 'Uploaded image')}" /></button>`;
+        return `<button type="button" class="att-img-btn" data-iv-idx="${idx}" data-iv-src="${esc(displaySrc)}" data-iv-open="${esc(openUrl)}" data-iv-name="${esc(shortFileName(a.name || 'Image', 28))}" title="View ${esc(shortFileName(a.name || 'image', 28))}"><img src="${esc(displaySrc)}" data-alt-src="${esc(altSrc)}" alt="${esc(shortFileName(a.name || 'Image', 22))}" /></button>`;
       }
-      return `<div class="att-file-chip"><i data-lucide="file-text" style="width:15px;height:15px;flex:none;"></i><span><b>${esc(a.name || 'File')}</b><small>${esc(a.sourceLabel || fmtBytes(a.size))}</small></span></div>`;
+      return `<div class="att-file-chip"><i data-lucide="file-text" style="width:15px;height:15px;flex:none;"></i><span><b title="${esc(a.name || 'File')}">${esc(shortFileName(a.name || 'File', 22))}</b><small>${esc(a.sourceLabel || fmtBytes(a.size))}</small></span></div>`;
     }).join('')}</div>`;
   }
 
@@ -768,7 +777,7 @@
     ivState.zoom = 1; ivState.x = 0; ivState.y = 0;
     $('imgViewerImg').src = item.src;
     $('imgViewerImg').alt = item.name || 'Image';
-    if ($('imgViewerName')) $('imgViewerName').textContent = item.name || 'Image';
+    if ($('imgViewerName')) $('imgViewerName').textContent = shortFileName(item.name || 'Image', 30);
     if ($('imgViewerCount')) $('imgViewerCount').textContent = ivState.items.length > 1 ? `${ivState.index + 1} / ${ivState.items.length}` : '';
     const href = item.openUrl || item.src;
     if ($('imgOpenLink')) $('imgOpenLink').href = href;
@@ -1060,7 +1069,7 @@
           else {
             const chip = document.createElement('div');
             chip.className = 'att-file-chip';
-            chip.innerHTML = `<span><b>${esc(btn.dataset.ivName || 'Image')}</b><small>Preview unavailable</small></span>`;
+            chip.innerHTML = `<span><b>${esc(shortFileName(btn.dataset.ivName || 'Image', 20))}</b><small>Preview unavailable</small></span>`;
             btn.replaceWith(chip);
           }
         };
@@ -1176,10 +1185,10 @@
     box.classList.toggle('show', state.pendingFiles.length > 0);
     box.innerHTML = state.pendingFiles.map((f, i) => `<div class="pending-file">
       ${isImageAtt(f) && (f.dataUrl || f.url) ? `<img src="${esc(f.dataUrl || f.url)}" alt="" />` : '<i data-lucide="file-text" style="width:15px;height:15px;flex:none;"></i>'}
-      <div style="min-width:0;"><span>${esc(f.name)}</span><small>${esc(f.sourceLabel)}</small></div>
+      <div style="min-width:0;"><span title="${esc(f.name)}">${esc(shortFileName(f.name, 20))}</span><small>${esc(f.sourceLabel)}</small></div>
       <button type="button" data-rm="${i}" aria-label="Remove"><i data-lucide="x" style="width:13px;height:13px;"></i></button>
     </div>`).join('');
-    box.querySelectorAll('.pending-file img').forEach((img, idx) => { img.onclick = () => openImageViewer([{ src: img.currentSrc || img.src, openUrl: img.src, name: img.closest('.pending-file')?.querySelector('span')?.textContent || 'Image' }], 0); });
+    box.querySelectorAll('.pending-file img').forEach((img, idx) => { img.onclick = () => openImageViewer([{ src: img.currentSrc || img.src, openUrl: img.src, name: img.closest('.pending-file')?.querySelector('span')?.getAttribute('title') || img.closest('.pending-file')?.querySelector('span')?.textContent || 'Image' }], 0); });
     box.querySelectorAll('button[data-rm]').forEach(b => {
       b.onclick = () => { state.pendingFiles.splice(Number(b.dataset.rm), 1); renderPendingFiles(); };
     });
