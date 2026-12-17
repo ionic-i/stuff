@@ -3,14 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-  <title>polli — Pollinations AI Text Chat</title>
+    <title>polli — Pollinations AI Text Chat</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
+  <link rel="preconnect" href="https://gen.pollinations.ai" crossorigin />
 
   <!-- KaTeX (Math Rendering + Chemistry + Copy TeX + Auto-Render) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/copy-tex.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 
   <!-- Marked & DOMPurify (Markdown + XSS Sanitization) -->
   <script src="https://cdn.jsdelivr.net/npm/marked@14.1.4/marked.min.js"></script>
@@ -227,11 +230,6 @@
                 </button>
               </div>
             </div>
-          </div>
-
-          <div class="composer-foot">
-            <span>Pollinations text API only · Stored locally in IndexedDB</span>
-            <span id="chatStatsText">0 msgs</span>
           </div>
         </div>
       </div>

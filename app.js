@@ -198,7 +198,7 @@
     const pm = n * 1e6;
     return `${pm < 0.01 ? pm.toFixed(4) : pm.toFixed(2)} pollen / 1M`;
   };
-  const icons = () => { if (window.lucide?.createIcons) window.lucide.createIcons(); };
+  const icons = (root) => { if (!window.lucide?.createIcons) return; if (root && root instanceof Element) { lucide.createIcons({ nodes: root.querySelectorAll('[data-lucide]') }); } else { lucide.createIcons(); } };
 
   function toast(msg) {
     const el = document.createElement('div');
@@ -253,10 +253,12 @@
       const code = typeof tokenOrCode === 'object' ? (tokenOrCode.text || '') : (tokenOrCode || '');
       const lang = (typeof tokenOrCode === 'object' ? tokenOrCode.lang : langArg) || 'text';
       let html = esc(code);
-      if (window.hljs) {
+      if (window.hljs && !window.__polliStreaming) {
         try {
           html = hljs.getLanguage(lang) ? hljs.highlight(code, { language: lang }).value : hljs.highlightAuto(code).value;
         } catch {}
+      } else if (window.hljs && lang && lang !== 'text' && hljs.getLanguage(lang)) {
+        try { html = hljs.highlight(code, { language: lang }).value; } catch {}
       }
       const lineHtml = html.split('\n').map(l => `<span class="code-line">${l || ' '}</span>`).join('');
       return `<div class="code-block-wrapper"><div class="code-block-header"><span style="font-family:monospace;text-transform:uppercase;">${esc(lang)}</span><div><button type="button" class="code-lines-btn">Lines</button><button type="button" class="code-wrap-btn">Wrap</button><button type="button" class="code-copy-btn" data-code="${encodeURIComponent(code)}">Copy</button></div></div><pre><code>${lineHtml}</code></pre></div>`;
@@ -662,7 +664,7 @@
       html += '</div>';
     }
     $('chatList').innerHTML = html;
-    icons();
+    icons($('chatList'));
 
     $('chatList').querySelectorAll('.chat-row').forEach(row => {
       const id = row.dataset.chatId;
@@ -727,7 +729,7 @@
     const pct = Math.min(100, Math.round((used / Math.max(1, max)) * 100));
     $('contextMeterText').textContent = `${fmtNum(used)} / ${fmtNum(max)}`;
     $('contextMeterFill').style.width = `${pct}%`;
-    $('chatStatsText').textContent = chat ? `${chat.messages.length} msgs · ~${fmtNum(used)} tok` : '0 msgs';
+    if ($('chatStatsText')) $('chatStatsText').textContent = chat ? `${chat.messages.length} msgs · ~${fmtNum(used)} tok` : '0 msgs';
   }
 
   function renderAttachments(atts) {
@@ -805,7 +807,7 @@
       };
     }
     bindMsgActions(col);
-    icons();
+    icons(col);
   }
 
   function tableToMatrix(tbl) {
@@ -1149,14 +1151,23 @@
     setBusy(true);
     const t0 = performance.now();
     let raf = null;
+    let lastPaint = 0;
     const paint = () => {
       if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = null;
-        const el = $(`mb_${assistantMsg.id}`);
-        if (el) { el.innerHTML = renderRich(assistantMsg.content) + '<span class="streaming-cursor"></span>'; bindMsgActions(el); }
-        if (nearBottom()) scrollToBottom(false);
-      });
+      const delay = Math.max(0, 60 - (performance.now() - lastPaint));
+      raf = setTimeout(() => {
+        requestAnimationFrame(() => {
+          raf = null;
+          lastPaint = performance.now();
+          const el = $(`mb_${assistantMsg.id}`);
+          if (el) {
+            window.__polliStreaming = true;
+            try { el.innerHTML = renderRich(assistantMsg.content) + '<span class="streaming-cursor"></span>'; }
+            finally { window.__polliStreaming = false; }
+          }
+          if (nearBottom()) scrollToBottom(false);
+        });
+      }, delay);
     };
 
     try {
@@ -1217,7 +1228,7 @@
       if (err.name === 'AbortError') toast('Generation stopped');
       else { assistantMsg.error = err.message || 'Request failed'; toast(assistantMsg.error); }
     } finally {
-      if (raf) cancelAnimationFrame(raf);
+      if (raf) clearTimeout(raf);
       assistantMsg.streaming = false;
       chat.updatedAt = Date.now();
       await dbSaveChat(chat);

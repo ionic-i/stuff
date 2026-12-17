@@ -1315,7 +1315,7 @@ details.think-block .think-content {
   border: 2px dashed var(--border-strong);
   border-radius: 18px;
   background: var(--overlay);
-  backdrop-filter: blur(4px);
+  /* lightweight backdrop */
   align-items: center;
   justify-content: center;
   flex-direction: column;
@@ -1331,7 +1331,7 @@ details.think-block .think-content {
   inset: 0;
   z-index: 70;
   background: var(--backdrop);
-  backdrop-filter: blur(3px);
+  /* lightweight backdrop */
   align-items: center;
   justify-content: center;
   padding: 16px;
@@ -1571,4 +1571,18 @@ details.think-block .think-content {
   padding: 2px 6px;
   font-size: 10px;
   outline: 0;
+}
+
+
+/* ==================== PERFORMANCE & LONG-CHAT ACCELERATION ==================== */
+.message {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+.table-card,
+.code-block-wrapper {
+  contain: layout style;
+}
+.composer-wrap {
+  padding-bottom: max(14px, env(safe-area-inset-bottom)) !important;
 }
