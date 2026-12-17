@@ -5,16 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
   <title>polli — Pollinations AI Text Chat</title>
 
-  <!-- KaTeX (Math Rendering) -->
+  <!-- KaTeX (Math Rendering + Chemistry + Copy TeX + Auto-Render) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/copy-tex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 
   <!-- Marked & DOMPurify (Markdown + XSS Sanitization) -->
   <script src="https://cdn.jsdelivr.net/npm/marked@14.1.4/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.7/dist/purify.min.js"></script>
 
-  <!-- Highlight.js (Code Blocks) -->
+  <!-- Highlight.js (Monochrome Code Syntax Highlighting) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.10.0/styles/grayscale.min.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.10.0/highlight.min.js"></script>
+
+  <!-- Simple-DataTables (Interactive Sortable/Searchable/Paginated Tables) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/simple-datatables@10.4.0/dist/style.min.css" />
+  <script src="https://cdn.jsdelivr.net/npm/simple-datatables@10.4.0/dist/umd/simple-datatables.min.js"></script>
 
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -137,7 +145,6 @@
 
         <div id="profileMenu" class="profile-menu">
           <button type="button" id="menuSettingsBtn"><i data-lucide="settings-2" style="width:14px;height:14px;"></i> Settings &amp; account</button>
-          <button type="button" id="menuExportBtn"><i data-lucide="download" style="width:14px;height:14px;"></i> Export workspace (JSON)</button>
           <label><i data-lucide="upload" style="width:14px;height:14px;"></i> Import workspace<input id="menuImportInput" type="file" accept="application/json,.json" /></label>
           <a href="https://enter.pollinations.ai/keys" target="_blank" rel="noopener noreferrer"><i data-lucide="external-link" style="width:14px;height:14px;"></i> Manage Pollinations keys</a>
         </div>
@@ -171,9 +178,6 @@
           <button id="contextMeterBtn" class="context-meter" type="button" title="Context window usage">
             <span id="contextMeterText">0 / 65.5k</span>
             <span class="meter-track"><span id="contextMeterFill" class="meter-fill"></span></span>
-          </button>
-          <button id="exportChatBtn" class="icon-btn" type="button" title="Export current chat as Markdown" aria-label="Export chat">
-            <i data-lucide="download" style="width:17px;height:17px;"></i>
           </button>
         </div>
       </header>
@@ -341,11 +345,6 @@
               <input id="paramStop" class="text-input" type="text" placeholder="e.g. END, ###" />
             </div>
 
-            <div class="field">
-              <label for="paramFallbacks" style="font-size:12px;font-weight:560;">Fallback Models (up to 3 comma-separated IDs)</label>
-              <input id="paramFallbacks" class="text-input" type="text" placeholder="e.g. deepseek/deepseek-v4.1-flash" />
-            </div>
-
             <div class="btn-row">
               <button id="resetModelBtn" class="btn-secondary" type="button">Reset defaults</button>
               <button id="doneModelBtn" class="btn-primary" type="button">Done</button>
@@ -408,7 +407,7 @@
             </div>
 
             <details class="card" style="cursor:pointer;">
-              <summary class="card-title" style="list-style:none;">Manual API Key Fallback (sk_...)</summary>
+              <summary class="card-title" style="list-style:none;">Manual API Key (sk_...)</summary>
               <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
                 <div class="key-row">
                   <input id="apiKeyInput" class="text-input" type="password" placeholder="sk_..." autocomplete="off" spellcheck="false" />
@@ -486,7 +485,6 @@
               <div class="card-title">IndexedDB Workspace Storage</div>
               <p id="storageStats" style="margin:0;font-size:12px;color:var(--ink-secondary);"></p>
               <div class="btn-row" style="justify-content:flex-start;margin-top:4px;">
-                <button id="exportAllBtn" class="btn-secondary" type="button"><i data-lucide="download" style="width:14px;height:14px;"></i> Export all (JSON)</button>
                 <label class="btn-secondary"><i data-lucide="upload" style="width:14px;height:14px;"></i> Import backup<input id="importAllInput" type="file" accept="application/json,.json" /></label>
               </div>
             </div>
@@ -517,6 +515,19 @@
             <button id="dialogOkBtn" class="btn-primary" type="button">Confirm</button>
           </div>
         </div>
+      </section>
+    </div>
+
+        <!-- Expanded Table Modal -->
+    <div id="tableModalBackdrop" class="modal-backdrop">
+      <section class="modal table-modal" role="dialog" aria-modal="true" aria-label="Expanded table view">
+        <div class="modal-header">
+          <h2 id="tableModalTitle">Table View</h2>
+          <button id="closeTableModalBtn" class="icon-btn" type="button" aria-label="Close expanded table">
+            <i data-lucide="x" style="width:18px;height:18px;"></i>
+          </button>
+        </div>
+        <div id="tableModalBody" class="table-modal-body"></div>
       </section>
     </div>
 

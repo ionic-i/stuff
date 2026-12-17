@@ -25,8 +25,7 @@
     topK: 0,
     reasoningEffort: '',
     seed: '',
-    stop: '',
-    fallbacks: ''
+    stop: ''
   };
 
   const DEFAULT_PREFS = {
@@ -259,7 +258,13 @@
           html = hljs.getLanguage(lang) ? hljs.highlight(code, { language: lang }).value : hljs.highlightAuto(code).value;
         } catch {}
       }
-      return `<div class="code-block-wrapper"><div class="code-block-header"><span style="font-family:monospace;text-transform:uppercase;">${esc(lang)}</span><div><button type="button" class="code-wrap-btn">Wrap</button><button type="button" class="code-copy-btn" data-code="${encodeURIComponent(code)}">Copy</button></div></div><pre><code>${html}</code></pre></div>`;
+      const lineHtml = html.split('\n').map(l => `<span class="code-line">${l || ' '}</span>`).join('');
+      return `<div class="code-block-wrapper"><div class="code-block-header"><span style="font-family:monospace;text-transform:uppercase;">${esc(lang)}</span><div><button type="button" class="code-lines-btn">Lines</button><button type="button" class="code-wrap-btn">Wrap</button><button type="button" class="code-copy-btn" data-code="${encodeURIComponent(code)}">Copy</button></div></div><pre><code>${lineHtml}</code></pre></div>`;
+    };
+    const defaultTable = renderer.table ? renderer.table.bind(renderer) : null;
+    renderer.table = function (...args) {
+      const tblHtml = defaultTable ? defaultTable(...args) : '';
+      return `<div class="table-card" data-table-card><div class="table-card-toolbar"><span class="table-meta">Table</span><div class="table-actions"><button type="button" class="tbl-btn tbl-density-btn">Compact</button><button type="button" class="tbl-btn tbl-copy-csv">CSV</button><button type="button" class="tbl-btn tbl-copy-md">MD</button><button type="button" class="tbl-btn tbl-expand-btn">Expand</button></div></div><div class="table-scroll">${tblHtml}</div></div>`;
     };
     renderer.link = function (tokenOrHref, titleArg, textArg) {
       const href = typeof tokenOrHref === 'object' ? (tokenOrHref.href || '') : (tokenOrHref || '');
@@ -308,7 +313,7 @@
     }
     if (window.DOMPurify) {
       html = DOMPurify.sanitize(html, {
-        ADD_ATTR: ['target', 'rel', 'data-code', 'aria-hidden', 'xmlns', 'viewBox', 'd', 'fill', 'stroke', 'width', 'height'],
+        ADD_ATTR: ['target', 'rel', 'data-code', 'data-table-card', 'aria-hidden', 'xmlns', 'viewBox', 'd', 'fill', 'stroke', 'width', 'height'],
         ADD_TAGS: ['details', 'summary', 'math', 'semantics', 'mrow', 'mi', 'mo', 'mn', 'msup', 'msub', 'mfrac', 'msqrt', 'mtext', 'annotation', 'svg', 'path', 'line', 'rect', 'g']
       });
     }
@@ -595,7 +600,6 @@
     $('paramSeed').value = s.seed || '';
     $('paramReasoning').value = s.reasoningEffort || '';
     $('paramStop').value = s.stop || '';
-    $('paramFallbacks').value = s.fallbacks || '';
   }
 
   // ==================== CHATS & RENDERING ====================
@@ -804,6 +808,131 @@
     icons();
   }
 
+  function tableToMatrix(tbl) {
+    const rows = [];
+    tbl.querySelectorAll('thead tr, tbody tr').forEach(tr => {
+      const cells = Array.from(tr.querySelectorAll('th, td')).map(c => (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim());
+      if (cells.length) rows.push(cells);
+    });
+    return rows;
+  }
+
+  function matrixToCsv(rows) {
+    return rows.map(r => r.map(v => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v).join(',')).join('\n');
+  }
+
+  function matrixToMd(rows) {
+    if (!rows.length) return '';
+    const escPipe = (v) => v.replace(/\|/g, '\\|');
+    const head = '| ' + rows[0].map(escPipe).join(' | ') + ' |';
+    const sep = '| ' + rows[0].map(() => '---').join(' | ') + ' |';
+    const body = rows.slice(1).map(r => '| ' + r.map(escPipe).join(' | ') + ' |');
+    return [head, sep, ...body].join('\n');
+  }
+
+  function markNumericCols(tbl) {
+    const headCells = Array.from(tbl.querySelectorAll('thead th'));
+    const bodyRows = Array.from(tbl.querySelectorAll('tbody tr'));
+    if (!headCells.length || !bodyRows.length) return;
+    headCells.forEach((th, idx) => {
+      let filled = 0, numeric = 0;
+      for (const tr of bodyRows) {
+        const td = tr.children[idx];
+        if (!td) continue;
+        const txt = (td.textContent || '').trim();
+        if (!txt || txt === '—' || txt === '-') continue;
+        filled++;
+        if (/^[$€£¥₹+-]?[\d,]+(?:\.\d+)?%?(?:\s?(?:ms|s|k|M|B|GB|MB|KB|TB|tok|x))?$/i.test(txt)) numeric++;
+      }
+      if (filled > 0 && numeric / filled >= 0.7) {
+        th.classList.add('num-col');
+        bodyRows.forEach(tr => { if (tr.children[idx]) tr.children[idx].classList.add('num-col'); });
+      }
+    });
+  }
+
+  function enhanceTables(root, allowModal = true) {
+    root.querySelectorAll('.table-card').forEach(card => {
+      const msgEl = card.closest('.message');
+      const isStreaming = Boolean(msgEl && msgEl.querySelector('.streaming-cursor'));
+      const tbl = card.querySelector('table');
+      if (!tbl) return;
+
+      const matrix = tableToMatrix(tbl);
+      const cols = matrix[0] ? matrix[0].length : 0;
+      const bodyCount = Math.max(0, matrix.length - (tbl.querySelector('thead') ? 1 : 0));
+      const meta = card.querySelector('.table-meta');
+      if (meta) meta.textContent = `${cols} col${cols === 1 ? '' : 's'} × ${bodyCount} row${bodyCount === 1 ? '' : 's'}`;
+
+      markNumericCols(tbl);
+
+      const densBtn = card.querySelector('.tbl-density-btn');
+      if (densBtn) {
+        densBtn.onclick = () => {
+          const compact = card.classList.toggle('is-compact');
+          densBtn.textContent = compact ? 'Comfortable' : 'Compact';
+        };
+      }
+      const csvBtn = card.querySelector('.tbl-copy-csv');
+      if (csvBtn) {
+        csvBtn.onclick = async () => {
+          const ok = await copyText(matrixToCsv(tableToMatrix(card.querySelector('table') || tbl)));
+          toast(ok ? 'Copied table as CSV' : 'Copy failed');
+        };
+      }
+      const mdBtn = card.querySelector('.tbl-copy-md');
+      if (mdBtn) {
+        mdBtn.onclick = async () => {
+          const ok = await copyText(matrixToMd(tableToMatrix(card.querySelector('table') || tbl)));
+          toast(ok ? 'Copied table as Markdown' : 'Copy failed');
+        };
+      }
+      const expBtn = card.querySelector('.tbl-expand-btn');
+      if (expBtn && allowModal) {
+        expBtn.onclick = () => {
+          const modalBody = $('tableModalBody');
+          const modalTitle = $('tableModalTitle');
+          if (!modalBody || !$('tableModalBackdrop')) return;
+          if (modalTitle) modalTitle.textContent = `Table (${cols} × ${bodyCount})`;
+          const cloneWrap = document.createElement('div');
+          cloneWrap.className = 'table-card';
+          cloneWrap.innerHTML = `<div class="table-card-toolbar"><span class="table-meta">${cols} cols × ${bodyCount} rows</span><div class="table-actions"><button type="button" class="tbl-btn tbl-density-btn">Compact</button><button type="button" class="tbl-btn tbl-copy-csv">CSV</button><button type="button" class="tbl-btn tbl-copy-md">MD</button></div></div><div class="table-scroll"></div>`;
+          const rawClone = tbl.cloneNode(true);
+          rawClone.removeAttribute('class');
+          rawClone.querySelectorAll('.datatable-sorter').forEach(s => s.replaceWith(...s.childNodes));
+          cloneWrap.querySelector('.table-scroll').appendChild(rawClone);
+          modalBody.innerHTML = '';
+          modalBody.appendChild(cloneWrap);
+          $('tableModalBackdrop').classList.add('open');
+          enhanceTables(modalBody, false);
+        };
+      }
+
+      if (!isStreaming && !card.dataset.dtInit && bodyCount >= 2 && window.simpleDatatables?.DataTable) {
+        card.dataset.dtInit = '1';
+        try {
+          new window.simpleDatatables.DataTable(tbl, {
+            searchable: bodyCount >= 4,
+            sortable: true,
+            paging: bodyCount > 10,
+            perPage: 10,
+            perPageSelect: [10, 25, 50, 100],
+            fixedHeight: false,
+            labels: {
+              placeholder: 'Filter rows...',
+              searchTitle: 'Filter table rows',
+              perPage: 'rows/page',
+              noRows: 'No matching rows',
+              info: 'Showing {start}–{end} of {rows}'
+            }
+          });
+        } catch (err) {
+          console.warn('DataTable init skipped:', err);
+        }
+      }
+    });
+  }
+
   function bindMsgActions(root) {
     root.querySelectorAll('.code-copy-btn').forEach(btn => {
       btn.onclick = async () => {
@@ -812,9 +941,13 @@
         setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
       };
     });
+    root.querySelectorAll('.code-lines-btn').forEach(btn => {
+      btn.onclick = () => btn.closest('.code-block-wrapper')?.querySelector('pre')?.classList.toggle('show-lines');
+    });
     root.querySelectorAll('.code-wrap-btn').forEach(btn => {
       btn.onclick = () => btn.closest('.code-block-wrapper')?.querySelector('pre')?.classList.toggle('wrap-lines');
     });
+    enhanceTables(root);
     root.querySelectorAll('.msg-action-btn').forEach(btn => {
       btn.onclick = async () => {
         const id = btn.closest('.message')?.dataset.mid;
@@ -985,12 +1118,11 @@
   async function runCompletion(chat, continueMsg = null) {
     const model = activeModel();
     const s = modelSettings(model.id);
-    const fallbacks = (s.fallbacks || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 3);
     const messages = buildContextMessages(chat, s);
     if (continueMsg) messages.push({ role: 'user', content: 'Continue directly from where you left off without repeating.' });
 
     const payload = {
-      model: [model.id, ...fallbacks].join(','),
+      model: model.id,
       messages,
       stream: Boolean(state.prefs.stream),
       temperature: Number(s.temperature ?? 0.7),
@@ -1466,7 +1598,6 @@
     $('paramSeed').onchange = (e) => saveParam({ seed: e.target.value.trim() });
     $('paramReasoning').onchange = (e) => saveParam({ reasoningEffort: e.target.value });
     $('paramStop').onchange = (e) => saveParam({ stop: e.target.value });
-    $('paramFallbacks').onchange = (e) => saveParam({ fallbacks: e.target.value });
     $('resetModelBtn').onclick = () => {
       delete state.prefs.settings[activeModel().id];
       savePrefs();
@@ -1477,7 +1608,9 @@
     };
 
     // Settings Modal
-    $('closeSettingsBtn').onclick = () => $('settingsModalBackdrop').classList.remove('open');
+    if ($('closeTableModalBtn')) $('closeTableModalBtn').onclick = () => $('tableModalBackdrop').classList.remove('open');
+    if ($('tableModalBackdrop')) $('tableModalBackdrop').onclick = (e) => { if (e.target === $('tableModalBackdrop')) $('tableModalBackdrop').classList.remove('open'); };
+    $('closeSettingsBtn').onclick = () => $('settingsModalBackdrop').classList.remove('open'); if ($('tableModalBackdrop')) $('tableModalBackdrop').classList.remove('open');
     $('settingsModalBackdrop').onclick = (e) => { if (e.target === $('settingsModalBackdrop')) $('settingsModalBackdrop').classList.remove('open'); };
     document.querySelectorAll('[data-settings-tab]').forEach(b => b.onclick = () => switchSettingsTab(b.dataset.settingsTab));
     $('toggleKeyVisBtn').onclick = () => { $('apiKeyInput').type = $('apiKeyInput').type === 'password' ? 'text' : 'password'; };
@@ -1506,21 +1639,7 @@
     $('settingEnterSend').onchange = (e) => { state.prefs.enterToSend = e.target.checked; savePrefs(); };
     $('settingAutoTrim').onchange = (e) => { state.prefs.autoTrim = e.target.checked; savePrefs(); };
 
-    // Export / Import
-    const exportAll = () => {
-      const payload = { format: 'polli-workspace', version: 1, exportedAt: new Date().toISOString(), chats: state.chats, preferences: Object.assign({}, state.prefs, { apiKey: '' }) };
-      downloadFile(JSON.stringify(payload, null, 2), `polli-workspace-${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
-      toast('Exported workspace backup');
-    };
-    $('exportAllBtn').onclick = exportAll;
-    $('menuExportBtn').onclick = () => { $('profileMenu').classList.remove('open'); exportAll(); };
-    $('exportChatBtn').onclick = () => {
-      const c = activeChat();
-      if (!c?.messages.length) { toast('Nothing to export'); return; }
-      const md = `# ${c.title}\n\n` + c.messages.map(m => `## ${m.role === 'user' ? 'User' : `Assistant (${m.model || c.model})`}\n\n${m.content || ''}`).join('\n\n---\n\n');
-      downloadFile(md, `${(c.title || 'chat').replace(/[^a-z0-9-_]+/gi, '_')}.md`, 'text/markdown');
-      toast('Exported chat as Markdown');
-    };
+    // Import workspace backup
 
     const handleImport = async (file) => {
       if (!file) return;
