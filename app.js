@@ -732,11 +732,23 @@
     if ($('chatStatsText')) $('chatStatsText').textContent = chat ? `${chat.messages.length} msgs · ~${fmtNum(used)} tok` : '0 msgs';
   }
 
+  function isImageAtt(a) {
+    if (!a) return false;
+    if (a.type?.startsWith('image/')) return true;
+    if (a.dataUrl?.startsWith('data:image/')) return true;
+    return /\.(png|jpe?g|gif|webp|avif|bmp|svg)$/i.test(a.name || a.url || '');
+  }
+
   function renderAttachments(atts) {
     if (!atts?.length) return '';
-    return `<div class="att-list">${atts.map(a => a.type?.startsWith('image/') && (a.url || a.dataUrl)
-      ? `<a class="att-img-link" href="${esc(a.url || a.dataUrl)}" target="_blank" rel="noopener noreferrer"><img src="${esc(a.url || a.dataUrl)}" alt="${esc(a.name)}" /></a>`
-      : `<div class="att-file-chip"><i data-lucide="file-text" style="width:15px;height:15px;flex:none;"></i><span><b>${esc(a.name)}</b><small>${esc(a.sourceLabel || fmtBytes(a.size))}</small></span></div>`).join('')}</div>`;
+    return `<div class="att-list">${atts.map(a => {
+      const displaySrc = a.dataUrl || a.url;
+      const linkHref = a.url || a.dataUrl;
+      if (isImageAtt(a) && displaySrc) {
+        return `<a class="att-img-link" href="${esc(linkHref)}" target="_blank" rel="noopener noreferrer" title="${esc(a.name || 'Image')}"><img src="${esc(displaySrc)}" alt="${esc(a.name || 'Uploaded image')}" decoding="async" /></a>`;
+      }
+      return `<div class="att-file-chip"><i data-lucide="file-text" style="width:15px;height:15px;flex:none;"></i><span><b>${esc(a.name || 'File')}</b><small>${esc(a.sourceLabel || fmtBytes(a.size))}</small></span></div>`;
+    }).join('')}</div>`;
   }
 
   function renderMessages() {
@@ -1025,7 +1037,9 @@
       const isImg = file.type.startsWith('image/');
       const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
       const isVid = file.type.startsWith('video/');
-      const att = { name: file.name, type: file.type || 'application/octet-stream', size: file.size, sourceLabel: 'Uploading...' };
+      const att = { name: file.name, type: file.type || 'application/octet-stream', size: file.size, sourceLabel: 'Reading...' };
+      let resolveReady;
+      att._ready = new Promise(r => { resolveReady = r; });
       state.pendingFiles.push(att);
       renderPendingFiles();
       try {
@@ -1051,6 +1065,7 @@
         att.sourceLabel = 'Error';
         toast(`Failed to attach ${file.name}`);
       }
+      if (resolveReady) resolveReady();
       renderPendingFiles();
     }
   }
@@ -1059,7 +1074,7 @@
     const box = $('pendingFiles');
     box.classList.toggle('show', state.pendingFiles.length > 0);
     box.innerHTML = state.pendingFiles.map((f, i) => `<div class="pending-file">
-      ${f.type.startsWith('image/') && (f.url || f.dataUrl) ? `<img src="${esc(f.dataUrl || f.url)}" alt="" />` : '<i data-lucide="file-text" style="width:15px;height:15px;flex:none;"></i>'}
+      ${isImageAtt(f) && (f.dataUrl || f.url) ? `<img src="${esc(f.dataUrl || f.url)}" alt="" />` : '<i data-lucide="file-text" style="width:15px;height:15px;flex:none;"></i>'}
       <div style="min-width:0;"><span>${esc(f.name)}</span><small>${esc(f.sourceLabel)}</small></div>
       <button type="button" data-rm="${i}" aria-label="Remove"><i data-lucide="x" style="width:13px;height:13px;"></i></button>
     </div>`).join('');
@@ -1115,8 +1130,10 @@
     if (!state.prefs.apiKey.trim()) { $('noKeyBanner').classList.add('show'); toast('Add your Pollinations API key in Settings'); return; }
     let chat = activeChat();
     if (!chat) { createChat(); chat = activeChat(); }
+    if (state.pendingFiles.some(a => a._ready)) await Promise.all(state.pendingFiles.map(a => a._ready).filter(Boolean));
 
-    const userMsg = { id: uid('m'), role: 'user', content, createdAt: Date.now(), attachments: state.pendingFiles.length ? state.pendingFiles.slice() : undefined };
+    const readyAtts = state.pendingFiles.length ? state.pendingFiles.map(a => ({ name: a.name, type: a.type, size: a.size, sourceLabel: a.sourceLabel, url: a.url, dataUrl: a.dataUrl, text: a.text })) : undefined;
+    const userMsg = { id: uid('m'), role: 'user', content, createdAt: Date.now(), attachments: readyAtts };
     if (!chat.messages.length) chat.title = (content || state.pendingFiles[0]?.name || 'New chat').replace(/\s+/g, ' ').slice(0, 52);
     chat.messages.push(userMsg);
     chat.model = activeModel().id;
