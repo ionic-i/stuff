@@ -901,7 +901,6 @@
           cloneWrap.innerHTML = `<div class="table-card-toolbar"><span class="table-meta">${cols} cols × ${bodyCount} rows</span><div class="table-actions"><button type="button" class="tbl-btn tbl-density-btn">Compact</button><button type="button" class="tbl-btn tbl-copy-csv">CSV</button><button type="button" class="tbl-btn tbl-copy-md">MD</button></div></div><div class="table-scroll"></div>`;
           const rawClone = tbl.cloneNode(true);
           rawClone.removeAttribute('class');
-          rawClone.querySelectorAll('.datatable-sorter').forEach(s => s.replaceWith(...s.childNodes));
           cloneWrap.querySelector('.table-scroll').appendChild(rawClone);
           modalBody.innerHTML = '';
           modalBody.appendChild(cloneWrap);
@@ -910,26 +909,49 @@
         };
       }
 
-      if (!isStreaming && !card.dataset.dtInit && bodyCount >= 2 && window.simpleDatatables?.DataTable) {
-        card.dataset.dtInit = '1';
-        try {
-          new window.simpleDatatables.DataTable(tbl, {
-            searchable: bodyCount >= 4,
-            sortable: true,
-            paging: bodyCount > 10,
-            perPage: 10,
-            perPageSelect: [10, 25, 50, 100],
-            fixedHeight: false,
-            labels: {
-              placeholder: 'Filter rows...',
-              searchTitle: 'Filter table rows',
-              perPage: 'rows/page',
-              noRows: 'No matching rows',
-              info: 'Showing {start}–{end} of {rows}'
-            }
-          });
-        } catch (err) {
-          console.warn('DataTable init skipped:', err);
+      if (!isStreaming && !card.dataset.tblReady && bodyCount >= 2) {
+        card.dataset.tblReady = '1';
+        const tbody = tbl.querySelector('tbody');
+        const headCells = Array.from(tbl.querySelectorAll('thead th'));
+        // Click-to-sort (numeric-aware)
+        headCells.forEach((th, colIdx) => {
+          th.classList.add('tbl-sortable');
+          th.title = 'Sort by column';
+          th.onclick = () => {
+            if (!tbody) return;
+            const asc = !th.classList.contains('sort-asc');
+            headCells.forEach(h => h.classList.remove('sort-asc', 'sort-desc'));
+            th.classList.add(asc ? 'sort-asc' : 'sort-desc');
+            const rows = Array.from(tbody.querySelectorAll('tr'));
+            rows.sort((a, b) => {
+              const av = (a.children[colIdx]?.textContent || '').trim();
+              const bv = (b.children[colIdx]?.textContent || '').trim();
+              const an = Number(av.replace(/[$€£¥₹,%\s]/g, ''));
+              const bn = Number(bv.replace(/[$€£¥₹,%\s]/g, ''));
+              const cmp = (!Number.isNaN(an) && !Number.isNaN(bn) && av !== '' && bv !== '')
+                ? an - bn
+                : av.localeCompare(bv, undefined, { numeric: true, sensitivity: 'base' });
+              return asc ? cmp : -cmp;
+            });
+            rows.forEach(r => tbody.appendChild(r));
+          };
+        });
+        // Lightweight inline filter input only for 6+ row tables
+        const actions = card.querySelector('.table-actions');
+        if (tbody && bodyCount >= 6 && actions && !actions.querySelector('.tbl-filter')) {
+          const input = document.createElement('input');
+          input.type = 'search';
+          input.className = 'tbl-filter';
+          input.placeholder = 'Filter...';
+          input.setAttribute('aria-label', 'Filter table rows');
+          input.oninput = () => {
+            const q = input.value.trim().toLowerCase();
+            tbody.querySelectorAll('tr').forEach(tr => {
+              const match = !q || (tr.textContent || '').toLowerCase().includes(q);
+              tr.classList.toggle('tbl-hidden', !match);
+            });
+          };
+          actions.prepend(input);
         }
       }
     });
@@ -1199,7 +1221,7 @@
             if (!data || data === '[DONE]') continue;
             try {
               const ev = JSON.parse(data);
-              if (ev.model) assistantMsg.model = ev.model;
+              if (ev.model) assistantMsg.responseModel = ev.model;
               const d = ev.choices?.[0]?.delta;
               if (d?.reasoning_content) {
                 if (!thinking) { assistantMsg.content += '<think>'; thinking = true; }
@@ -1218,7 +1240,7 @@
         if (thinking) assistantMsg.content += '</think>';
       } else {
         const json = await res.json();
-        if (json.model) assistantMsg.model = json.model;
+        if (json.model) assistantMsg.responseModel = json.model;
         const msg = json.choices?.[0]?.message;
         assistantMsg.content += (msg?.reasoning_content ? `<think>${msg.reasoning_content}</think>\n\n` : '') + (msg?.content || '');
         if (json.usage) assistantMsg.usage = json.usage;

@@ -955,84 +955,23 @@ a { color: inherit; }
 .table-card.is-compact table thead th,
 .table-card.is-compact table tbody td { padding: 6px 10px; font-size: 12.5px; }
 
-/* Simple-DataTables monochrome overrides */
-.datatable-wrapper { background: var(--bg-surface); color: var(--ink); }
-.datatable-top,
-.datatable-bottom {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 8px 12px;
-  background: var(--bg-surface);
-  font-size: 12px;
-  color: var(--ink-secondary);
-}
-.datatable-top { border-bottom: 1px solid var(--border); }
-.datatable-bottom { border-top: 1px solid var(--border); }
-.datatable-container { border: 0 !important; overflow-x: auto; }
-.datatable-input {
+/* Lightweight zero-dependency table sorting & filtering */
+.tbl-filter {
   background: var(--bg-app);
   color: var(--ink);
   border: 1px solid var(--border);
-  border-radius: 7px;
-  padding: 5px 10px;
-  font-size: 12px;
-  min-width: 170px;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  width: 130px;
   outline: none;
 }
-.datatable-input:focus { border-color: var(--ink-secondary); }
-.datatable-selector {
-  background: var(--bg-app);
-  color: var(--ink);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 4px 8px;
-  font-size: 12px;
-}
-.datatable-table { border-collapse: separate; border-spacing: 0; }
-.datatable-table > thead > tr > th {
-  background: var(--bg-elevated) !important;
-  color: var(--ink) !important;
-  border-bottom: 1px solid var(--border-strong) !important;
-}
-.datatable-table > tbody > tr > td { border-color: var(--border) !important; }
-.datatable-sorter {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  background: transparent;
-  border: 0;
-  color: inherit;
-  font: inherit;
-  text-transform: inherit;
-  letter-spacing: inherit;
-  padding: 0;
-  cursor: pointer;
-}
-.datatable-sorter::before,
-.datatable-sorter::after { border-top-color: var(--ink-muted) !important; border-bottom-color: var(--ink-muted) !important; }
-.datatable-ascending .datatable-sorter::after,
-.datatable-descending .datatable-sorter::before { opacity: 1 !important; border-top-color: var(--ink) !important; border-bottom-color: var(--ink) !important; }
-.datatable-pagination-list { display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; }
-.datatable-pagination-list-item-link {
-  border: 1px solid var(--border) !important;
-  background: var(--bg-app) !important;
-  color: var(--ink-secondary) !important;
-  border-radius: 6px;
-  padding: 3px 9px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.datatable-pagination .datatable-active .datatable-pagination-list-item-link,
-.datatable-pagination-list-item-link:hover {
-  background: var(--ink) !important;
-  color: var(--bg-app) !important;
-  border-color: var(--ink) !important;
-}
-.datatable-empty { text-align: center; padding: 20px !important; color: var(--ink-muted); }
+.tbl-filter:focus { border-color: var(--ink-secondary); }
+.table-card thead th.tbl-sortable { cursor: pointer; user-select: none; }
+.table-card thead th.tbl-sortable:hover { background: var(--bg-hover); }
+.table-card thead th.sort-asc::after { content: " ↑"; opacity: 0.9; font-size: 11px; }
+.table-card thead th.sort-desc::after { content: " ↓"; opacity: 0.9; font-size: 11px; }
+.table-card tbody tr.tbl-hidden { display: none; }
 
 /* Expanded Table Modal */
 .table-modal {
